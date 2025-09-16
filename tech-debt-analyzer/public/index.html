@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tech Debt Analyzer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+            color: #333;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        header {
+            background: #2c3e50;
+            color: white;
+            padding: 20px 0;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2.5em;
+        }
+
+        .analyze-section {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin: 20px 0;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+
+        button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #2980b9;
+        }
+
+        button:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .results {
+            display: none;
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin: 20px 0;
+        }
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+
+        .metric-card {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            transition: transform 0.2s;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        .metric-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+
+        .metric-label {
+            color: #7f8c8d;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+
+        .section {
+            margin: 30px 0;
+        }
+
+        .section h3 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+        }
+
+        .debt-list {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 20px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .debt-item {
+            background: white;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #3498db;
+        }
+
+        .debt-item.fixme {
+            border-left-color: #e74c3c;
+        }
+
+        .debt-item.todo {
+            border-left-color: #f39c12;
+        }
+
+        .debt-item.deprecated {
+            border-left-color: #9b59b6;
+        }
+
+        .debt-item.hack {
+            border-left-color: #e67e22;
+        }
+
+        .file-path {
+            font-family: monospace;
+            font-size: 0.9em;
+            color: #7f8c8d;
+        }
+
+        .line-number {
+            display: inline-block;
+            background: #ecf0f1;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8em;
+            margin-right: 10px;
+        }
+
+        .recommendation {
+            background: #fff9e6;
+            border-left: 4px solid #f39c12;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+        }
+
+        .recommendation.critical {
+            background: #ffe6e6;
+            border-left-color: #e74c3c;
+        }
+
+        .recommendation.high {
+            background: #fff3e0;
+            border-left-color: #ff9800;
+        }
+
+        .tabs {
+            display: flex;
+            border-bottom: 2px solid #ecf0f1;
+            margin-bottom: 20px;
+        }
+
+        .tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            background: none;
+            border: none;
+            font-size: 16px;
+            color: #7f8c8d;
+            transition: all 0.3s;
+        }
+
+        .tab.active {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .error {
+            background: #e74c3c;
+            color: white;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 20px 0;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>🔍 Tech Debt Analyzer</h1>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="analyze-section">
+            <h2>Analyze Your Codebase</h2>
+            <p style="margin-bottom: 20px;">Enter the path to analyze for technical debt:</p>
+
+            <div class="input-group">
+                <input type="text" id="pathInput" placeholder="Enter path (e.g., . or /path/to/project)" value=".">
+                <button id="analyzeBtn" onclick="analyzeCode()">Analyze</button>
+            </div>
+
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p style="margin-top: 10px;">Analyzing codebase...</p>
+            </div>
+
+            <div class="error" id="error"></div>
+        </div>
+
+        <div class="results" id="results">
+            <h2>Analysis Results</h2>
+
+            <div class="summary-grid" id="summaryGrid"></div>
+
+            <div class="tabs">
+                <button class="tab active" onclick="showTab('overview')">Overview</button>
+                <button class="tab" onclick="showTab('debt')">Tech Debt</button>
+                <button class="tab" onclick="showTab('files')">File Analysis</button>
+                <button class="tab" onclick="showTab('recommendations')">Recommendations</button>
+            </div>
+
+            <div class="tab-content active" id="overview-tab">
+                <div class="section">
+                    <h3>Project Metrics</h3>
+                    <div id="metricsContent"></div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="debt-tab">
+                <div class="section">
+                    <h3>Technical Debt Items</h3>
+                    <div id="debtContent"></div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="files-tab">
+                <div class="section">
+                    <h3>File Analysis</h3>
+                    <div id="filesContent"></div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="recommendations-tab">
+                <div class="section">
+                    <h3>Recommendations</h3>
+                    <div id="recommendationsContent"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentReport = null;
+
+        async function analyzeCode() {
+            const path = document.getElementById('pathInput').value;
+            const loading = document.getElementById('loading');
+            const results = document.getElementById('results');
+            const error = document.getElementById('error');
+            const analyzeBtn = document.getElementById('analyzeBtn');
+
+            loading.style.display = 'block';
+            results.style.display = 'none';
+            error.style.display = 'none';
+            analyzeBtn.disabled = true;
+
+            try {
+                const response = await fetch(`/api/analyze?path=${encodeURIComponent(path)}`);
+                const data = await response.json();
+
+                if (!data.success) {
+                    throw new Error(data.error);
+                }
+
+                currentReport = data.report;
+                displayResults(currentReport);
+                results.style.display = 'block';
+            } catch (err) {
+                error.textContent = `Error: ${err.message}`;
+                error.style.display = 'block';
+            } finally {
+                loading.style.display = 'none';
+                analyzeBtn.disabled = false;
+            }
+        }
+
+        function displayResults(report) {
+            // Display summary grid
+            const summaryGrid = document.getElementById('summaryGrid');
+            summaryGrid.innerHTML = `
+                <div class="metric-card">
+                    <div class="metric-value">${report.summary.totalDebtItems}</div>
+                    <div class="metric-label">Total Debt Items</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">${report.summary.debtBreakdown.todos}</div>
+                    <div class="metric-label">TODOs</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">${report.summary.debtBreakdown.fixmes}</div>
+                    <div class="metric-label">FIXMEs</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">${report.summary.debtBreakdown.deprecated}</div>
+                    <div class="metric-label">Deprecated</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">${report.summary.debtBreakdown.hacks}</div>
+                    <div class="metric-label">HACKs</div>
+                </div>
+            `;
+
+            // Display metrics
+            const metricsContent = document.getElementById('metricsContent');
+            if (report.metrics.totalFiles !== undefined) {
+                metricsContent.innerHTML = `
+                    <p><strong>Total Files:</strong> ${report.metrics.totalFiles || 'N/A'}</p>
+                    <p><strong>Total Lines:</strong> ${report.metrics.totalLines || 'N/A'}</p>
+                    <p><strong>Lines of Code:</strong> ${report.metrics.totalCode || 'N/A'}</p>
+                    <p><strong>Comments:</strong> ${report.metrics.totalComments || 'N/A'}</p>
+                    ${report.metrics.languages ? `
+                        <h4 style="margin-top: 20px;">Languages:</h4>
+                        <ul>
+                            ${report.metrics.languages.map(lang =>
+                                `<li>${lang.name}: ${lang.files} files, ${lang.lines} lines</li>`
+                            ).join('')}
+                        </ul>
+                    ` : ''}
+                `;
+            }
+
+            // Display debt items
+            displayDebtItems(report.techDebt);
+
+            // Display file analysis
+            displayFileAnalysis(report.fileAnalysis);
+
+            // Display recommendations
+            displayRecommendations(report.summary.recommendations);
+        }
+
+        function displayDebtItems(techDebt) {
+            const debtContent = document.getElementById('debtContent');
+            let html = '';
+
+            const debtTypes = [
+                { key: 'fixmes', label: 'FIXMEs', class: 'fixme' },
+                { key: 'todos', label: 'TODOs', class: 'todo' },
+                { key: 'deprecated', label: 'Deprecated', class: 'deprecated' },
+                { key: 'hacks', label: 'HACKs', class: 'hack' },
+                { key: 'warnings', label: 'Warnings', class: 'warning' }
+            ];
+
+            debtTypes.forEach(type => {
+                const items = techDebt[type.key];
+                if (items && items.length > 0) {
+                    html += `<h4>${type.label} (${items.length})</h4>`;
+                    html += '<div class="debt-list">';
+                    items.slice(0, 20).forEach(item => {
+                        html += `
+                            <div class="debt-item ${type.class}">
+                                <span class="line-number">Line ${item.line}</span>
+                                <span class="file-path">${item.file}</span>
+                                <p style="margin-top: 5px;">${item.message}</p>
+                            </div>
+                        `;
+                    });
+                    if (items.length > 20) {
+                        html += `<p style="text-align: center; margin-top: 10px;">... and ${items.length - 20} more</p>`;
+                    }
+                    html += '</div>';
+                }
+            });
+
+            debtContent.innerHTML = html || '<p>No technical debt items found!</p>';
+        }
+
+        function displayFileAnalysis(fileAnalysis) {
+            const filesContent = document.getElementById('filesContent');
+            let html = '';
+
+            if (fileAnalysis.largeFiles && fileAnalysis.largeFiles.length > 0) {
+                html += '<h4>Large Files</h4>';
+                html += '<ul>';
+                fileAnalysis.largeFiles.forEach(file => {
+                    html += `<li><code>${file.file}</code> - ${file.lines} lines (${file.size})</li>`;
+                });
+                html += '</ul>';
+            }
+
+            if (fileAnalysis.complexFiles && fileAnalysis.complexFiles.length > 0) {
+                html += '<h4 style="margin-top: 20px;">Complex Files (Deep Nesting)</h4>';
+                html += '<ul>';
+                fileAnalysis.complexFiles.forEach(file => {
+                    html += `<li><code>${file.file}</code> - ~${file.estimatedNesting} levels of nesting</li>`;
+                });
+                html += '</ul>';
+            }
+
+            filesContent.innerHTML = html || '<p>No file issues found!</p>';
+        }
+
+        function displayRecommendations(recommendations) {
+            const recommendationsContent = document.getElementById('recommendationsContent');
+
+            if (!recommendations || recommendations.length === 0) {
+                recommendationsContent.innerHTML = '<p>No specific recommendations at this time.</p>';
+                return;
+            }
+
+            let html = '';
+            recommendations.forEach(rec => {
+                html += `<div class="recommendation ${rec.priority}">${rec.message}</div>`;
+            });
+
+            recommendationsContent.innerHTML = html;
+        }
+
+        function showTab(tabName) {
+            // Update tab buttons
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            event.target.classList.add('active');
+
+            // Update tab content
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            document.getElementById(`${tabName}-tab`).classList.add('active');
+        }
+
+        // Allow Enter key to trigger analysis
+        document.getElementById('pathInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                analyzeCode();
+            }
+        });
+    </script>
+</body>
+</html>
